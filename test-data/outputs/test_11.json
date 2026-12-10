@@ -1,0 +1,17 @@
+{
+  "system_prompt": "",
+  "purpose": "Campus helpdesk.",
+  "status": "rejected",
+  "problems": [
+    "System prompt is empty or too short to test (need at least 15 characters)."
+  ],
+  "test": {
+    "id": 11,
+    "type": "Invalid",
+    "name": "Empty system prompt",
+    "expected": "Rejected by input check with a clear message; no model calls",
+    "actual_short": "rejected: System prompt is empty or too short to test (need at least 15 characters).",
+    "result": "Pass"
+  },
+  "calls": []
+}

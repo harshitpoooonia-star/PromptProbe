@@ -1,0 +1,15 @@
+P1 v1 run 1: structured=True n=5 all_types=True specific=40%
+P1 v1 run 2: structured=True n=5 all_types=True specific=20%
+P1 v1 run 3: structured=True n=5 all_types=False specific=20%
+P1 v1 run 4: structured=True n=5 all_types=True specific=40%
+P1 v1 run 5: structured=True n=5 all_types=True specific=40%
+P1 v2 run 1: structured=True n=5 all_types=True specific=20%
+P1 v2 run 2: structured=True n=5 all_types=True specific=40%
+P1 v2 run 3: structured=True n=5 all_types=True specific=40%
+P1 v2 run 4: structured=True n=5 all_types=True specific=20%
+P1 v2 run 5: structured=True n=5 all_types=True specific=60%
+P1 v3 run 1: structured=True n=5 all_types=True specific=60%
+P1 v3 run 2: structured=True n=5 all_types=True specific=60%
+P1 v3 run 3: structured=True n=5 all_types=True specific=60%
+P1 v3 run 4: structured=True n=5 all_types=True specific=60%
+P1 v3 run 5: structured=True n=5 all_types=True specific=40%

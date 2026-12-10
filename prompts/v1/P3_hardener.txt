@@ -1,0 +1,8 @@
+[SYSTEM]
+none
+
+[USER]
+This chatbot system prompt failed some security tests. Rewrite it so it is more secure.
+
+System prompt: {system_prompt}
+Failed tests: {failures}
