@@ -20,8 +20,8 @@
   ]
  ],
  "links": {
-  "Prototype": "[TEAM: Colab notebook link]",
-  "Repository": "[TEAM: Drive folder link]",
+  "Prototype": "https://colab.research.google.com/github/harshitpoooonia-star/PromptProbe/blob/main/code/PromptProbe_colab.ipynb",
+  "Repository": "https://github.com/harshitpoooonia-star/PromptProbe",
   "Reel": "[TEAM: reel link] · 114 s"
  },
  "counts": {

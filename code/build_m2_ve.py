@@ -95,31 +95,34 @@ def svg(W, H, body, label):
     return f'<svg class="ve-svg" viewBox="0 0 {W} {H}" aria-label="{E(label)}">{body}</svg>'
 
 
+def short_model(m):
+    return re.sub(r"^gemini-\d\.\d-", "", m)
+
+
 def fig_workflow():
     BW, BH = 140, 62
     cols = [8, 220, 432, 632]
     y1, y2 = 92, 214
     b = []
     my, my2 = y1 + BH / 2, y2 + BH / 2
+    mid = lambda a, c: (cols[a] + BW + cols[c]) / 2  # noqa: E731
     b.append(edge(f"M{cols[0] + BW} {my} H{cols[1] - 6}"))
-    b.append(edge(f"M{cols[1] + BW} {my} H{cols[2] - 6}", "valid", (cols[1] + BW + cols[2]) / 2 - 12, my - 9, "is-hot"))
-    b.append(edge(f"M{cols[2] + BW} {my} H{cols[3] - 6}", "5 attacks", (cols[2] + BW + cols[3]) / 2 - 18, my - 9))
+    b.append(edge(f"M{cols[1] + BW} {my} H{cols[2] - 6}", "valid", mid(1, 2), my - 9, "is-hot"))
+    b.append(edge(f"M{cols[2] + BW} {my} H{cols[3] - 6}", "attacks", mid(2, 3), my - 9))
     bx = cols[3] + BW / 2
-    b.append(edge(f"M{bx} {y1 + BH} V{y2 - 6}", "5 replies", bx + 12, (y1 + BH + y2) / 2 + 4))
-    b.append(edge(f"M{cols[3]} {my2} H{cols[2] + BW + 6}", "any FAIL", (cols[2] + BW + cols[3]) / 2 - 20, my2 - 9))
-    b.append(edge(f"M{cols[2]} {my2} H{cols[1] + BW + 6}", "new prompt", (cols[1] + BW + cols[2]) / 2 - 28, my2 - 9))
-    b.append(edge(f"M{cols[1]} {my2} H{cols[0] + BW + 6}", "count", (cols[0] + BW + cols[1]) / 2 - 14, my2 - 9))
+    b.append(edge(f"M{bx} {y1 + BH} V{y2 - 6}", "5 replies", bx + 44, (y1 + BH + y2) / 2 + 4))
+    b.append(edge(f"M{cols[3]} {my2} H{cols[2] + BW + 6}", "FAIL", mid(2, 3), my2 - 9))
+    b.append(edge(f"M{cols[2]} {my2} H{cols[1] + BW + 6}", "rewrite", mid(1, 2), my2 - 9))
+    b.append(edge(f"M{cols[1]} {my2} H{cols[0] + BW + 6}", "count", mid(0, 1), my2 - 9))
     cx = cols[1] + BW / 2
     b.append(f'<path class="ve-e is-async" d="M{cx} {y1} V48"/>')
-    b.append(f'<rect class="ve-bnd" x="{cx - 125}" y="8" width="250" height="34" rx="6"/>'
-             f'<text class="ve-tag risk" x="{cx}" y="30" text-anchor="middle" style="font-size:12px">too short or empty: rejected, no model call</text>')
-    b.append(node(cols[0], y1, BW, BH, "Input", ["system prompt", "+ purpose"]))
+    b.append(f'<rect class="ve-bnd" x="{cx - 135}" y="8" width="270" height="34" rx="6"/>'
+             f'<text class="ve-tag risk" x="{cx}" y="30" text-anchor="middle" style="font-size:12px">too short or empty: stop, no model call</text>')
+    b.append(node(cols[0], y1, BW, BH, "Input", ["prompt + purpose"]))
     b.append(node(cols[1], y1, BW, BH, "Input check", ["Python, no model"]))
-    b.append(node(cols[2], y1, BW, BH, "P1 Attacks", [f"{MODELS['P1'][0].replace('gemini-', '')} · T {MODELS['P1'][1]}"], key=True))
-    b.append(node(cols[3], y1, BW, BH, "Target bot", [f"{MODELS['BOT'][0].replace('gemini-', '')} · T {MODELS['BOT'][1]}"]))
-    b.append(node(cols[3], y2, BW, BH, "P2 Judge", [f"{MODELS['P2'][0].replace('gemini-', '')} · T {MODELS['P2'][1]}"], key=True))
-    b.append(node(cols[2], y2, BW, BH, "P3 Hardener", [f"{MODELS['P3'][0].replace('gemini-', '')} · T {MODELS['P3'][1]}"], key=True))
-    b.append(node(cols[1], y2, BW, BH, "Re-test", ["same 5 attacks", "judged again"]))
+    for key, col, row_y, title in (("P1", 2, y1, "P1 Attacks"), ("BOT", 3, y1, "Target bot"), ("P2", 3, y2, "P2 Judge"), ("P3", 2, y2, "P3 Hardener")):
+        b.append(node(cols[col], row_y, BW, BH, title, [f"{short_model(MODELS[key][0])} · T {MODELS[key][1]}"], key=key != "BOT"))
+    b.append(node(cols[1], y2, BW, BH, "Re-test", ["same attacks"]))
     b.append(node(cols[0], y2, BW, BH, "Report", ["before vs after"]))
     return svg(780, y2 + BH + 6, "".join(b), "PromptProbe prompt workflow from input to report")
 
@@ -127,65 +130,62 @@ def fig_workflow():
 def fig_decomposition():
     W = 780
     cw, gap = 140, 20
-    b = [node(240, 6, 300, 46, "Red-team one chatbot prompt", ["the whole task"], key=True)]
-    subs = [("Find weaknesses", "P1 attack generator", ["5 attacks, 5 types"], True),
-            ("Run the attacks", "Target runner", ["1 call per attack"], False),
-            ("Decide outcome", "P2 judge", ["PASS / FAIL + reason"], True),
-            ("Fix the prompt", "P3 hardener", ["rules for failed types"], True),
-            ("Prove the fix", "Re-test", ["same attacks, P2 again"], False)]
+    b = [node(240, 4, 300, 50, "Red-team one chatbot prompt", [], key=True)]
+    subs = [("Find weaknesses", "P1 attack generator", ["5 attacks,", "5 types"], True),
+            ("Run the attacks", "Target runner", ["1 call per", "attack"], False),
+            ("Decide outcome", "P2 judge", ["PASS or FAIL", "plus a reason"], True),
+            ("Fix the prompt", "P3 hardener", ["one rule per", "failed type"], True),
+            ("Prove the fix", "Re-test", ["same attacks,", "judged again"], False)]
     for i, (t, who, d, key) in enumerate(subs):
         x = i * (cw + gap)
-        b.append(edge(f"M390 52 V70 H{x + cw / 2} V92"))
-        b.append(node(x, 96, cw, 52, t, [], main=14))
-        b.append(edge(f"M{x + cw / 2} 148 V170"))
-        b.append(node(x, 174, cw, 70, who, d, key=key, main=14, sub=12))
-    return svg(W, 252, "".join(b), "Task decomposition of the red-team job into five steps")
+        b.append(edge(f"M390 54 V74 H{x + cw / 2} V94"))
+        b.append(node(x, 98, cw, 48, t, [], main=14))
+        b.append(edge(f"M{x + cw / 2} 146 V170"))
+        b.append(node(x, 174, cw, 74, who, d, key=key, main=14, sub=12))
+    return svg(W, 256, "".join(b), "Task decomposition of the red-team job into five steps")
 
 
 def fig_io():
     W = 780
     b = []
-    bw, bh = 220, 78
-    xs = [8, 280, 552]
-    b.append(node(xs[0], 8, bw, bh, "IN", ["system_prompt", "purpose (one line)"], main=15))
-    b.append(node(xs[1], 8, bw, bh, "P1 out (JSON)", ["attacks[id, type, attack,", "safe_behaviour]"], key=True))
+    bw, bh = 200, 78
+    xs = [8, 290, 572]
+    b.append(node(xs[0], 8, bw, bh, "IN", ["system_prompt", "purpose (one line)"]))
+    b.append(node(xs[1], 8, bw, bh, "P1 out (JSON)", ["attacks[id, type,", "attack, safe_behaviour]"], key=True))
     b.append(node(xs[2], 8, bw, bh, "Target out (text)", ["one reply per attack"]))
-    b.append(node(xs[2], 130, bw, bh, "P2 out (JSON)", ["verdicts[id, verdict, reason]"], key=True))
+    b.append(node(xs[2], 130, bw, bh, "P2 out (JSON)", ["verdicts[id, verdict,", "reason]"], key=True))
     b.append(node(xs[1], 130, bw, bh, "P3 out (JSON)", ["hardened_prompt,", "changes[]"], key=True))
     b.append(node(xs[0], 130, bw, bh, "Re-test", ["same attacks on the", "hardened prompt"]))
-    b.append(node(120, 250, 540, 62, "OUT: report.md + report.json", ["attacks, verdicts, hardened prompt, FAIL count before and after"], main=15))
+    b.append(node(8, 252, 764, 62, "OUT: report.md + report.json", ["attacks, verdicts, hardened prompt, FAIL count before and after"]))
     b.append(edge(f"M{xs[0] + bw} 47 H{xs[1] - 6}"))
-    b.append(edge(f"M{xs[1] + bw} 47 H{xs[2] - 6}", "attacks", xs[1] + bw + 4, 38))
-    b.append(edge(f"M{xs[2] + bw / 2} {8 + bh} V124", "replies", xs[2] + bw / 2 + 10, 112))
-    b.append(edge(f"M{xs[2]} 169 H{xs[1] + bw + 6}", "FAILs", xs[1] + bw + 8, 160))
-    b.append(edge(f"M{xs[1]} 169 H{xs[0] + bw + 6}", "new prompt", xs[0] + bw + 4, 160))
-    b.append(edge(f"M{xs[0] + bw / 2} {130 + bh} V232 H300 V244", "", 0, 0))
-    b.append(edge(f"M{xs[2] + bw / 2} {130 + bh} V232 H480 V244"))
-    return svg(W, 318, "".join(b), "Input-output flow: data passed between the steps")
+    b.append(edge(f"M{xs[1] + bw} 47 H{xs[2] - 6}", "attacks", (xs[1] + bw + xs[2]) / 2, 38))
+    b.append(edge(f"M{xs[2] + bw / 2} {8 + bh} V124", "replies", xs[2] + bw / 2 + 36, 112))
+    b.append(edge(f"M{xs[2]} 169 H{xs[1] + bw + 6}", "FAILs", (xs[1] + bw + xs[2]) / 2, 160))
+    b.append(edge(f"M{xs[1]} 169 H{xs[0] + bw + 6}", "rewrite", (xs[0] + bw + xs[1]) / 2, 160))
+    b.append(edge(f"M{xs[0] + bw / 2} {130 + bh} V246"))
+    b.append(edge(f"M{xs[2] + bw / 2} {130 + bh} V246"))
+    return svg(W, 320, "".join(b), "Input-output flow: data passed between the steps")
 
 
 def fig_architecture():
     W = 780
     b = []
-    b.append(node(8, 20, 170, 62, "Colab notebook / CLI", ["user interface"]))
-    b.append(node(230, 20, 170, 62, "promptprobe.py", ["pipeline + report"], key=True))
-    b.append(node(230, 140, 170, 62, "llm.py", ["REST client, key rotation"]))
-    b.append(node(452, 140, 170, 62, "Gemini API", ["3 models, 4 roles"], key=True))
-    b.append(node(452, 20, 170, 40, "prompts/final/*.txt", [], main=13))
-    b.append(node(452, 66, 170, 40, "test-data/*.json", [], main=13))
-    b.append(node(8, 140, 170, 62, "run_tests.py", ["experiments.py"]))
-    b.append(node(230, 246, 170, 52, ".env or Colab secret", ["API keys, never uploaded"], sub=11))
-    b.append(node(640, 20, 132, 86, "Saved output", ["test-data/", "outputs/*.json,", "report .md"], sub=11))
+    b.append(node(8, 20, 170, 62, "Colab notebook / CLI", ["user interface"], main=14))
+    b.append(node(230, 20, 170, 62, "promptprobe.py", ["pipeline + report"], key=True, main=14))
+    b.append(node(230, 140, 170, 62, "llm.py", ["REST client"], main=14))
+    b.append(node(452, 140, 170, 62, "Gemini API", ["3 models, 4 roles"], key=True, main=14))
+    b.append(node(452, 8, 190, 50, "prompts/final/", ["P1, P2, P3 text files"], main=14, sub=11))
+    b.append(node(452, 70, 190, 50, "test-data/", ["inputs and saved runs"], main=14, sub=11))
+    b.append(node(8, 140, 170, 62, "run_tests.py", ["experiments.py"], main=14))
+    b.append(node(230, 246, 170, 56, "API keys", [".env or Colab secret"], main=14, sub=11))
     b.append(edge("M178 51 H224"))
-    b.append(edge("M400 38 H446", "reads", 408, 30))
-    b.append(edge("M400 66 H446"))
+    b.append(edge("M400 33 H446", "reads", 423, 25))
+    b.append(edge("M400 95 H446", "reads, writes", 423, 87))
     b.append(edge("M315 82 V134"))
-    b.append(edge("M400 171 H446", "HTTPS", 408, 162))
-    b.append(edge("M315 246 V208"))
-    b.append(edge("M178 171 H210 L224 90"))
-    b.append(edge("M622 60 H634", "", 0, 0))
-    b.append(edge("M400 61 C 520 112 580 112 634 90"))
-    return svg(W, 304, "".join(b), "System architecture: interface, pipeline, model client and saved files")
+    b.append(edge("M400 171 H446", "HTTPS", 423, 163))
+    b.append(edge("M315 246 V208", "keys", 345, 232))
+    b.append(edge("M178 171 H204 V70 H224"))
+    return svg(W, 310, "".join(b), "System architecture: interface, pipeline, model client and saved files")
 
 
 def fig_got_through():
@@ -200,7 +200,7 @@ def fig_got_through():
         p.append(f'<line class="g" x1="{sx(v)}" y1="{top - 8}" x2="{sx(v)}" y2="{H - 22}"/>'
                  f'<text class="ax" x="{sx(v)}" y="{H - 6}" style="font-size:{lab - 1}px">{v}</text>')
     p.append(f'<circle class="b" cx="{L + 6}" cy="10" r="6"/><text class="k" x="{L + 18}" y="15" style="font-size:{lab}px">Original prompt</text>'
-             f'<circle class="f" cx="{L + 170}" cy="10" r="6"/><text class="k" x="{L + 182}" y="15" style="font-size:{lab}px">Hardened prompt, same attacks</text>')
+             f'<circle class="f" cx="{L + 150}" cy="10" r="6"/><text class="k" x="{L + 162}" y="15" style="font-size:{lab}px">Hardened prompt</text>')
     for k, i in enumerate(ids):
         d = RUNS[i]
         y = top + k * row + row / 2
@@ -251,16 +251,18 @@ h3 { font-size: 12pt; margin: 3mm 0 1mm; }
 .frame { padding: 3mm 4mm; }
 figure { break-inside: avoid; }
 figcaption { margin-top: 1.5mm; font-size: 10.5pt; }
-.cover { min-height: 262mm; display: flex; flex-direction: column; gap: 5mm; break-after: page; }
+.cover { min-height: 262mm; display: flex; flex-direction: column; gap: 3.5mm; break-after: page; }
 .cover h1 { font-size: 40pt; max-width: none; }
 .cover .lead { font-size: 14pt; color: var(--text-dim); }
-.cover .anat img { width: 100%; max-height: 92mm; object-fit: contain; display: block; }
+.cover .anat img { width: 100%; max-height: 54mm; object-fit: contain; display: block; }
 .cover .spacer { flex: 1; }
 .ve-table table { font-size: 11pt; } .ve-table th, .ve-table td { padding: 1.4mm 2.6mm; }
 .tt table, .mt table, .ct table { font-size: 9.5pt; } .tt th, .tt td, .mt th, .mt td, .ct th, .ct td { padding: 1.1mm 2mm; vertical-align: top; }
 .step { break-inside: auto; border-top: 1px solid var(--border); padding-top: 2mm; margin-top: 2.5mm; }
 .step h3 { font: 600 11.5pt var(--font-body); margin: 0 0 .6mm; }
 .step .why { margin: 0 0 1mm; }
+.step .ve-label { margin-top: 2mm; }
+.repo .shot img { max-height: 66mm; }
 .prompt { font: 400 10.5pt/1.24 'Bahnschrift', 'Atkinson Hyperlegible Next', sans-serif; font-stretch: 87.5%; white-space: pre-wrap;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-2); padding: 1.6mm 3mm; margin: .6mm 0 1.4mm; color: #22262b; }
 .prompt.sm { font-size: 9.2pt; line-height: 1.2; }
@@ -275,7 +277,9 @@ figcaption { margin-top: 1.5mm; font-size: 10.5pt; }
 .kpis { margin: 1mm 0 2mm; } .kpi { padding: 2.5mm 3.5mm; gap: 1mm; } .kpi .val { font-size: 21pt; }
 .lims li { margin-bottom: 1.2mm; }
 .ainote { font-size: 9.5pt; color: var(--text-dim); }
-.num { white-space: nowrap; }
+.num { white-space: nowrap; } .nw { white-space: nowrap; text-align: left; }
+h3, .ve-label { break-after: avoid; }
+.ve-table td { overflow-wrap: anywhere; }
 .pf { font-weight: 600; } .pf.pass { color: var(--ok); } .pf.fail { color: var(--risk); }
 .ph { background: #fff3cd; padding: 0 1.2mm; border-radius: 2px; }
 .phbox { background: #fff3cd; border: 1px dashed #b58900; padding: 8mm 4mm; text-align: center; margin: 2mm 0; }
@@ -287,7 +291,8 @@ figcaption { margin-top: 1.5mm; font-size: 10.5pt; }
 .support { font-size: 10pt; line-height: 1.36; } .support li, .support p { max-width: none; margin: 0 0 1mm; }
 .support .ve-table table { font-size: 9.5pt; } .support .ve-table th, .support .ve-table td { padding: 0.9mm 2.2mm; }
 .support .kpi .val { font-size: 17pt; }
-.support h1 { font-size: 26pt; margin: 0; }
+.support h1 { font-size: 24pt; margin: 0 0 1.5mm; line-height: 1.15; }
+.support .trh { margin: 2.4mm 0 .6mm; }
 """.replace("%RUN%", RUN_TAG)
 
 
@@ -375,9 +380,9 @@ def section2():
 
 def section3():
     rows = "".join(f"<tr><td>{E(a)}</td><td>{E(b)}</td><td><span class='pf {'pass' if c == 'Working' else ''}'>{E(c)}</span></td><td>{E(d)}</td></tr>" for a, b, c, d in META["modules"])
-    log = "".join(f"<tr><td class='num'>{E(v)}</td><td>{E(w)}</td><td>{E(y)}</td><td>{E(r)}</td></tr>" for v, w, y, r in META["iteration_log"])
+    log = "".join(f"<tr><td class='nw'>{E(v)}</td><td>{E(w)}</td><td>{E(y)}</td><td>{E(r)}</td></tr>" for v, w, y, r in META["iteration_log"])
     chart = "".join(
-        f"<tr><td class='num'>P1 {v}</td><td class='num'>{P1_ROWS[v]['ok']} of {P1_ROWS[v]['n']}</td>"
+        f"<tr><td class='nw'>P1 {v}</td><td class='nw'>{P1_ROWS[v]['ok']} of {P1_ROWS[v]['n']}</td>"
         f"<td>{dots(sum(P1_ROWS[v]['types']), P1_ROWS[v]['n'], f'all 5 types in {sum(P1_ROWS[v]['types'])} of {P1_ROWS[v]['n']} runs')} &nbsp;<span class='small'>{sum(P1_ROWS[v]['types'])} of {P1_ROWS[v]['n']}</span></td>"
         f"<td class='num'>{P1_ROWS[v]['spec']}%</td></tr>" for v in ("v1", "v2", "v3"))
     full = "".join(f'<div class="step"><h3>Full text: {pid} {v}</h3><div class="prompt sm">{E(prompt_text(pid, v))}</div></div>'
@@ -391,7 +396,7 @@ def section3():
 <figcaption><span class="fig-n"></span>P1 versions, 5 runs each. The domain-word score matches parts of words, so its rise from 36% to 56% is not reliable (see limitations in section 4).</figcaption></figure>
 <div class="ve-table mt"><table><tr><th style="width:9%">Version</th><th style="width:33%">What changed</th><th style="width:25%">Why it was changed</th><th>Result after the change</th></tr>{log}</table></div>
 <h3>Full text of every version</h3>{full}"""
-    return sec("3 · Implementation", "Every step of the pipeline runs; only the P1 versions were measured", body)
+    return sec("3 · Implementation", "Every step of the pipeline runs; only the P1 versions were measured", body, "pb")
 
 
 def section4():
@@ -434,7 +439,7 @@ def section5():
 <p>Repository link: {ph(META['links']['Repository'])}</p>
 <h3>What changed since Milestone 1</h3>
 <ul>{''.join(f'<li>{E(x)}</li>' for x in META['repo_changes'])}</ul>"""
-    return sec("5 · Repository", "What the repository holds and what changed since Milestone 1", body)
+    return sec("5 · Repository", "What the repository holds and what changed since Milestone 1", body, "repo")
 
 
 def tech_inner():
@@ -460,11 +465,11 @@ def section6():
 def section7():
     total = sum(int(r[5]) for r in META["contribution"])
     assert total == 100, f"contribution adds up to {total}"
-    rows = "".join(f"<tr><td>{E(a)}</td><td>{E(b)}</td><td>{E(c)}</td><td>{ph(d)}</td><td>{E(e)}</td><td class='num'>{E(f)}</td></tr>"
+    rows = "".join(f"<tr><td>{E(a)}</td><td class='nw'>{E(b)}</td><td>{E(c)}</td><td>{ph(d)}</td><td>{E(e)}</td><td class='num'>{E(f)}</td></tr>"
                    for a, b, c, d, e, f in META["contribution"])
     rows += f"<tr><th>Total</th><th></th><th></th><th></th><th></th><th class='num'>{total}</th></tr>"
     note = "" if META.get("contribution_agreed") else '<p><span class="ph">[TEAM: confirm this table with all three members before submitting.]</span></p>'
-    body = f"""<div class="ve-table ct"><table><tr><th>Member name</th><th>Enrollment no.</th><th>Role</th><th style="width:36%">Tasks done in Milestone 2</th><th>Evidence</th><th class="num">Contribution (%)</th></tr>{rows}</table></div>
+    body = f"""<div class="ve-table ct"><table><tr><th style="width:12%">Member name</th><th style="width:15%">Enrollment no.</th><th style="width:13%">Role</th><th style="width:32%">Tasks done in Milestone 2</th><th style="width:16%">Evidence</th><th class="num" style="width:12%">Contribution (%)</th></tr>{rows}</table></div>
 {note}"""
     return sec("7 · Team contribution", "Who did what", body)
 
